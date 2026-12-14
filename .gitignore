@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+
+# Tests / tooling caches
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Environment / secrets (keep the example file)
+.env
+.env.*
+!.env.example
+
+# Local data
+instance/
+*.db
+*.sqlite3
+
+# Logs & misc
+*.log
+*.zip
+process.txt
+
+# IDE / local tools
+.idea/
+.vscode/
+.claude/settings.local.json
+.mcp.json
+
+# OS
+.DS_Store
+Thumbs.db

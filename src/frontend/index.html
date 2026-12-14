@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kivu Alerte Incendie – Bukavu</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='12' fill='%23c8102e'/><path fill='white' d='M50 14c4 14-4 20-10 28-6 8-9 14-9 22a19 19 0 0 0 38 0c0-8-4-13-8-18-2 5-5 8-9 9 3-14 1-30-2-41z'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Source+Sans+3:wght@400;600;700&display=swap">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="style.css?v=5">
+</head>
+<body>
+
+  <!-- Icônes SVG -->
+  <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-flame" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 2c1 3.5-1 5-2.5 7C8 11 7 12.5 7 14.5a5 5 0 0 0 10 0c0-2-1-3.3-2-4.5-.5 1.3-1.3 2-2.3 2.2C13.5 9 13 5 12 2z"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4 3 6.5v13L9 17l6 3 6-2.5v-13L15 7 9 4z"/><path d="M9 4v13M15 7v13"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15L6 16z"/><path d="M10 21a2 2 0 0 0 4 0"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.4-7 10-4-1.6-7-5.5-7-10V6l7-3z"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-5.5 8-5.5s6.5 1.5 8 5.5"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/></symbol>
+    <symbol id="i-truck" viewBox="0 0 24 24"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></symbol>
+  </svg>
+
+  <!-- Écran de démarrage -->
+  <div class="splash" aria-hidden="true">
+    <svg class="splash-flamme"><use href="#i-flame"/></svg>
+    <strong>Kivu Alerte</strong>
+  </div>
+
+  <div id="app" class="app" :class="{ 'mode-commande': estVueLarge }" v-cloak>
+
+    <!-- Barre du haut -->
+    <header class="appbar" :class="{ sombre: estRoleCommande }">
+      <div class="marque">
+        <span class="logo"><svg class="ico"><use href="#i-flame"/></svg></span>
+        <div class="marque-texte">
+          <strong>{{ t('titre') }}</strong>
+          <small>{{ t('sous_titre') }}</small>
+        </div>
+      </div>
+      <div class="outils">
+        <span class="etat" :class="{ 'hors-ligne': !connecte }">
+          <i></i>{{ connecte ? t('direct') : t('hors_ligne') }}
+        </span>
+        <button v-if="utilisateur" class="btn-notif" :aria-label="t('notifications_titre')" @click="ouvrirNotifications">
+          <svg class="ico petit"><use href="#i-bell"/></svg>
+          <span v-if="nonLues > 0" class="pastille-notif">{{ nonLues }}</span>
+        </button>
+        <div class="langues" role="group" aria-label="Langue / Lugha">
+          <button v-for="l in langues" :key="l.code" :class="{ actif: langue === l.code }"
+                  @click="changerLangue(l.code)">{{ l.court }}</button>
+        </div>
+        <button v-if="!utilisateur" class="btn-compte" @click="ouvertAuth = true">
+          <svg class="ico petit"><use href="#i-user"/></svg>
+          <span>{{ t('connexion') }}</span>
+        </button>
+        <button v-else class="btn-compte actif" @click="ouvertAuth = true">
+          <span class="role-pill" :class="utilisateur.role">{{ t('role_' + utilisateur.role) }}</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Bandeau d'urgence dynamique -->
+    <div class="urgence">
+      <span>{{ t('urgence') }} <strong>{{ texteUrgence }}</strong></span>
+    </div>
+
+    <div class="contenu">
+
+      <!-- 1. VUE CARTE PUBLIQUE -->
+      <section v-show="vue === 'carte'" class="vue vue-carte">
+        <div id="carte"></div>
+
+        <div class="flottant puce-etat" :class="alertes.length ? 'actif' : 'calme'">
+          <i></i>{{ texteCompteur() }}
+        </div>
+
+        <button class="flottant puce-quartiers" :class="{ actif: afficherQuartiers }" @click="basculerQuartiers">
+          <svg class="ico petit"><use href="#i-pin"/></svg>
+          {{ t('quartiers', { n: quartiers.length }) }}
+        </button>
+
+        <div class="flottant fonds" role="group">
+          <button :class="{ actif: fond === 'plan' }" @click="changerFond('plan')">{{ t('fond_plan') }}</button>
+          <button :class="{ actif: fond === 'satellite' }" @click="changerFond('satellite')">{{ t('fond_satellite') }}</button>
+        </div>
+
+        <div class="flottant commandes">
+          <button :aria-label="t('ma_position')" @click="localiser"><svg class="ico"><use href="#i-locate"/></svg></button>
+          <button :aria-label="t('zoom_avant')" @click="carte.zoomIn()"><svg class="ico"><use href="#i-plus"/></svg></button>
+          <button :aria-label="t('zoom_arriere')" @click="carte.zoomOut()"><svg class="ico"><use href="#i-minus"/></svg></button>
+        </div>
+      </section>
+
+      <!-- 2. VUE LISTE D'ALERTES PUBLIQUES -->
+      <section v-show="vue === 'alertes'" class="vue">
+        <h2 class="titre-vue">{{ t('liste_titre') }} <span class="compteur">{{ alertes.length }}</span></h2>
+
+        <div v-if="alertes.length === 0" class="vide">
+          <svg class="ico grand"><use href="#i-flame"/></svg>
+          <p>{{ t('vide') }}</p>
+        </div>
+
+        <transition-group name="liste" tag="div">
+          <article v-for="(a, i) in alertes" :key="a.id" class="alerte" :class="a.gravite"
+                   :style="{ '--i': i }" @click="ouvrirDetail(a.id)">
+            <div class="alerte-haut">
+              <strong class="alerte-nom">{{ a.quartier }} <span>({{ a.commune }})</span></strong>
+              <div class="badges-groupe">
+                <span v-if="a.source" class="badge source">{{ t('src_' + a.source) }}</span>
+                <span class="badge" :class="a.statut">
+                  {{ a.statut === 'confirme' ? t('statut_confirme') : t('statut_a_confirmer') }}
+                </span>
+              </div>
+            </div>
+            <div class="alerte-meta">{{ t('gravite_' + a.gravite) }} · {{ t('signale') }} {{ ilYA(a.debut) }}</div>
+            <p v-if="a.description" class="alerte-texte">{{ a.description }}</p>
+            <div class="progres"><div class="progres-barre" :style="{ width: pourcentage(a) + '%' }"></div></div>
+            <div class="alerte-meta">
+              {{ t('confirmations') }} : {{ a.confirmations }}/{{ a.confirmations_requises }}
+              <span v-if="a.mienne"> · {{ t('ton_alerte') }}</span>
+            </div>
+          </article>
+        </transition-group>
+      </section>
+
+      <!-- 3. VUE STATISTIQUES PUBLIQUES -->
+      <section v-show="vue === 'stats'" class="vue">
+        <h2 class="titre-vue">{{ t('stats_titre') }}</h2>
+
+        <div class="tuiles">
+          <div class="tuile" style="--i: 0"><strong>{{ stats.total }}</strong><span>{{ t('stat_confirmes') }}</span></div>
+          <div class="tuile" style="--i: 1"><strong>{{ stats.en_cours }}</strong><span>{{ t('stat_en_cours') }}</span></div>
+          <div class="tuile" style="--i: 2"><strong>{{ duree(stats.duree_moyenne_minutes) }}</strong><span>{{ t('stat_duree') }}</span></div>
+        </div>
+
+        <h3 class="sous-titre">{{ t('par_quartier') }}</h3>
+        <div v-for="(q, i) in stats.par_quartier" :key="q.nom" class="barre-ligne" :style="{ '--i': i }">
+          <span class="barre-nom">{{ q.nom }}</span>
+          <div class="barre-fond"><div class="barre" :style="{ width: largeur(q.total, maxQuartier) + '%' }"></div></div>
+          <span class="barre-valeur">{{ q.total }}</span>
+        </div>
+
+        <h3 class="sous-titre">{{ t('par_gravite') }}</h3>
+        <div v-for="(g, i) in stats.par_gravite" :key="g.gravite" class="barre-ligne" :style="{ '--i': i }">
+          <span class="barre-nom">{{ t('gravite_' + g.gravite) }}</span>
+          <div class="barre-fond"><div class="barre" :style="{ width: largeur(g.total, maxGravite) + '%' }"></div></div>
+          <span class="barre-valeur">{{ g.total }}</span>
+        </div>
+
+        <footer class="pied">{{ t('pied') }}</footer>
+      </section>
+
+      <!-- 4. VUE CONSIGNES DE SÉCURITÉ (CITOYEN & MÉNAGE) -->
+      <section v-show="vue === 'securite'" class="vue">
+        <h2 class="titre-vue">{{ t('onglet_securite') }}</h2>
+        <div class="carte-bloc">
+          <h3>{{ t('prevention_titre') }}</h3>
+          <ul class="liste-conseils">
+            <li v-for="(item, idx) in conseilsActifs.prevention" :key="'p-' + idx">{{ item }}</li>
+          </ul>
+        </div>
+        <div class="carte-bloc urgence-bloc">
+          <h3>{{ t('evacuation_titre') }}</h3>
+          <ul class="liste-conseils">
+            <li v-for="(item, idx) in conseilsActifs.evacuation" :key="'e-' + idx">{{ item }}</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- 5. TABLEAU DE BORD POMPIERS -->
+      <section v-show="vue === 'pompiers'" class="vue vue-commande">
+        <div class="commande-entete">
+          <div>
+            <h2 class="titre-vue clair">{{ t('pompier_titre') }}</h2>
+            <p class="commande-sous">Centre opérationnel · {{ interventionsActives.length }} intervention(s) active(s)</p>
+          </div>
+          <div class="filtre-pilules">
+            <button :class="{ actif: ongletPompier === 'actives' }" @click="ongletPompier = 'actives'">
+              {{ t('pompier_actives') }} ({{ interventionsActives.length }})
+            </button>
+            <button :class="{ actif: ongletPompier === 'historique' }" @click="ongletPompier = 'historique'">
+              {{ t('pompier_historique') }} ({{ interventionsHistorique.length }})
+            </button>
+          </div>
+        </div>
+
+        <div class="grille-pompiers">
+          <div class="panneau-carte-commande">
+            <div id="cartePompiers" class="carte-integree"></div>
+          </div>
+
+          <div class="liste-interventions">
+            <div v-if="interventionsAffichees.length === 0" class="carte-sombre vide-commande">
+              Aucune intervention dans cette catégorie.
+            </div>
+
+            <article v-for="iv in interventionsAffichees" :key="iv.id" class="carte-sombre carte-iv"
+                     :class="'iv-' + iv.status">
+              <div class="iv-haut">
+                <div>
+                  <span class="badge-iv" :class="iv.status">{{ t('st_' + iv.status) }}</span>
+                  <span class="badge-source">{{ t('src_' + (iv.alert.source || 'citizen')) }}</span>
+                </div>
+                <small>#{{ iv.id }} · {{ ilYA(iv.assigned_at) }}</small>
+              </div>
+
+              <h3 class="iv-lieu" @click="centrerCartePompier(iv)">
+                {{ iv.location.quartier }} <span>({{ iv.location.commune }})</span>
+              </h3>
+              <p class="iv-desc">{{ iv.alert.description }}</p>
+
+              <div v-if="iv.household" class="boite-menage">
+                <strong>Ménage {{ iv.household.code }}</strong>
+                <div>{{ iv.household.address_label }}</div>
+                <div>Tél : <strong>{{ iv.household.contact_phone }}</strong> · {{ iv.household.occupants_count }} occupant(s)</div>
+              </div>
+
+              <div class="chef-etat-ligne">
+                <span class="puce-info" :class="{ ok: iv.chief_status.acknowledged }">
+                  Chef de quartier : {{ iv.chief_status.acknowledged ? 'Notifié & confirmé ✓' : 'En attente' }}
+                </span>
+                <span class="puce-info" :class="{ ok: iv.chief_status.community_assistance_organized }">
+                  Assistance locale : {{ iv.chief_status.community_assistance_organized ? 'Organisée ✓' : 'Non signalée' }}
+                </span>
+              </div>
+
+              <div v-if="iv.status !== 'resolved'" class="iv-actions">
+                <button v-if="iv.status === 'new' || iv.status === 'rejected'" class="btn-cmd vert"
+                        @click="accepterIntervention(iv.id)">{{ t('accepter') }}</button>
+                <button v-if="iv.status === 'new'" class="btn-cmd contour-clair"
+                        @click="rejeterIntervention(iv.id)">{{ t('rejeter') }}</button>
+                <button v-if="iv.status === 'accepted'" class="btn-cmd orange"
+                        @click="majStatutIntervention(iv.id, 'on_the_way')">{{ t('en_route') }}</button>
+                <button v-if="iv.status === 'accepted' || iv.status === 'on_the_way'" class="btn-cmd orange"
+                        @click="majStatutIntervention(iv.id, 'arrived')">{{ t('sur_place') }}</button>
+                <button v-if="['accepted','on_the_way','arrived'].includes(iv.status)" class="btn-cmd rouge"
+                        @click="ouvrirResolution(iv)">{{ t('resolu') }}</button>
+              </div>
+
+              <div v-else class="iv-rapport">
+                <div v-if="iv.incident && iv.incident.cause_category">
+                  <strong>Cause :</strong> {{ libelleCause(iv.incident.cause_category) }}
+                </div>
+                <div v-if="iv.report"><strong>Rapport :</strong> {{ iv.report }}</div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. INTERFACE ULTRA-SIMPLE CHEF DE QUARTIER (MOBILE-FIRST) -->
+      <section v-show="vue === 'chef'" class="vue vue-chef">
+        <div class="chef-entete">
+          <h2 class="titre-vue">{{ t('chef_titre') }}</h2>
+          <p class="chef-sous">
+            {{ t('chef_sous') }}
+            <strong v-if="utilisateur && utilisateur.quartier"> · {{ utilisateur.quartier }}</strong>
+          </p>
+        </div>
+
+        <div v-if="alertesChef.length === 0" class="vide">
+          <svg class="ico grand"><use href="#i-shield"/></svg>
+          <p>{{ t('chef_vide') }}</p>
+        </div>
+
+        <article v-for="a in alertesChef" :key="a.id" class="carte-chef">
+          <div class="chef-carte-haut">
+            <span class="badge-source">{{ t('src_' + a.source) }}</span>
+            <small>{{ ilYA(a.debut) }}</small>
+          </div>
+
+          <h3 class="chef-lieu">{{ a.quartier }} ({{ a.commune }})</h3>
+          <p class="chef-desc">{{ a.description }}</p>
+
+          <!-- 2. Coordonnées du ménage concerné -->
+          <div v-if="a.household" class="chef-menage">
+            <div><strong>Adresse :</strong> {{ a.household.address_label }}</div>
+            <div><strong>Téléphone :</strong> <a :href="'tel:' + a.household.contact_phone">{{ a.household.contact_phone }}</a></div>
+          </div>
+
+          <!-- 3 & 4. Boutons simples -->
+          <div class="chef-boutons">
+            <button class="btn-chef" :class="{ fait: a.chief_acknowledged }" :disabled="a.chief_acknowledged"
+                    @click="chefConfirmerReception(a.id)">
+              {{ a.chief_acknowledged ? t('chef_recu_ok') : t('chef_confirmer_recu') }}
+            </button>
+            <button class="btn-chef assistance" :class="{ fait: a.community_assistance_organized }"
+                    :disabled="a.community_assistance_organized" @click="chefAssistance(a.id)">
+              {{ a.community_assistance_organized ? t('chef_assistance_ok') : t('chef_assistance_btn') }}
+            </button>
+          </div>
+
+          <!-- 5. Statut pompiers en lecture seule -->
+          <div class="chef-pompiers">
+            <span>{{ t('chef_statut_pompiers') }} :</span>
+            <strong class="badge-iv" :class="a.intervention_status || 'new'">
+              {{ t('st_' + (a.intervention_status || 'new')) }}
+            </strong>
+          </div>
+        </article>
+      </section>
+
+      <!-- 7. INTERFACE CHEF DE MÉNAGE -->
+      <section v-show="vue === 'menage'" class="vue">
+        <h2 class="titre-vue">{{ t('menage_titre') }}</h2>
+
+        <div v-if="monMenage.household" class="carte-bloc">
+          <div class="ligne-espace">
+            <div>
+              <strong>{{ monMenage.household.code }}</strong> · {{ monMenage.household.quartier }} ({{ monMenage.household.commune }})
+              <div class="meta-gris">{{ monMenage.household.address_label }} · Tél: {{ monMenage.household.contact_phone }}</div>
+            </div>
+            <button class="btn btn-principal" @click="signalerMenage">{{ t('menage_signaler') }}</button>
+          </div>
+        </div>
+        <div v-else class="carte-bloc">Aucun ménage associé à ce compte.</div>
+
+        <h3 class="sous-titre">Capteurs connectés ({{ monMenage.sensors.length }})</h3>
+        <div v-for="s in monMenage.sensors" :key="s.id" class="carte-bloc capteur-carte">
+          <div class="ligne-espace">
+            <strong>{{ s.device_id }}</strong>
+            <span class="badge" :class="s.latest_reading ? s.latest_reading.risk_level : 'normal'">
+              {{ s.latest_reading ? t('capteur_' + s.latest_reading.risk_level) : s.status }}
+            </span>
+          </div>
+          <div v-if="s.latest_reading" class="mesures-grille">
+            <div class="mesure"><span>Température</span><strong>{{ s.latest_reading.temperature }} °C</strong></div>
+            <div class="mesure"><span>Fumée</span><strong>{{ s.latest_reading.smoke_level }} ppm</strong></div>
+            <div class="mesure"><span>Gaz</span><strong>{{ s.latest_reading.gas_level }} ppm</strong></div>
+          </div>
+          <div v-else class="meta-gris">Aucune mesure reçue pour le moment.</div>
+          <div class="sim-rapide">
+            <small>Test démo capteur :</small>
+            <button class="btn-mini" @click="simulerCapteur(s.device_id, 'NORMAL', 1)">Normal</button>
+            <button class="btn-mini orange" @click="simulerCapteur(s.device_id, 'WARNING', 1)">Warning</button>
+            <button class="btn-mini rouge" @click="simulerCapteur(s.device_id, 'DANGER', 2)">Danger (2x)</button>
+          </div>
+        </div>
+
+        <h3 class="sous-titre">Alertes récentes du ménage ({{ monMenage.alerts.length }})</h3>
+        <div v-for="a in monMenage.alerts" :key="a.id" class="carte-bloc">
+          <div class="ligne-espace">
+            <strong>#{{ a.id }} · {{ t('src_' + a.source) }}</strong>
+            <span class="badge-iv" :class="a.status">{{ t('ast_' + a.status) }}</span>
+          </div>
+          <p class="alerte-texte">{{ a.description }}</p>
+          <div class="meta-gris">{{ ilYA(a.debut) }} · Pompiers: {{ t('st_' + (a.intervention_status || 'new')) }}</div>
+        </div>
+      </section>
+
+      <!-- 8. ANALYTIQUE & DATA INTELLIGENCE (ADMIN & POMPIERS) -->
+      <section v-show="vue === 'analytique'" class="vue vue-commande">
+        <div class="commande-entete">
+          <h2 class="titre-vue clair">Intelligence & Analytique Incendies</h2>
+          <button class="btn-cmd contour-clair" @click="chargerAnalytique">Actualiser</button>
+        </div>
+
+        <!-- Filtres -->
+        <div class="carte-sombre filtres-barre">
+          <div>
+            <label>Date début</label>
+            <input type="date" v-model="filtresAnalytique.date_from" @change="chargerAnalytique">
+          </div>
+          <div>
+            <label>Date fin</label>
+            <input type="date" v-model="filtresAnalytique.date_to" @change="chargerAnalytique">
+          </div>
+          <div>
+            <label>Commune</label>
+            <select v-model="filtresAnalytique.commune_id" @change="chargerAnalytique">
+              <option value="">Toutes</option>
+              <option v-for="c in communes" :key="c.nom" :value="communeIdParNom(c.nom)">{{ c.nom }}</option>
+            </select>
+          </div>
+          <div>
+            <label>Source</label>
+            <select v-model="filtresAnalytique.source" @change="chargerAnalytique">
+              <option value="">Toutes</option>
+              <option value="sensor">Capteur IoT</option>
+              <option value="citizen">Citoyen</option>
+              <option value="household">Ménage</option>
+            </select>
+          </div>
+          <div>
+            <label>Statut</label>
+            <select v-model="filtresAnalytique.status" @change="chargerAnalytique">
+              <option value="">Tous</option>
+              <option value="confirmed">Confirmée</option>
+              <option value="intervention_in_progress">En cours</option>
+              <option value="resolved">Résolue</option>
+              <option value="false_alarm">Fausse alerte</option>
+            </select>
+          </div>
+        </div>
+
+        <div v-if="analytique" class="kpi-grille">
+          <div class="kpi-carte"><strong>{{ analytique.summary.total_reported }}</strong><span>Alertes signalées</span></div>
+          <div class="kpi-carte rouge"><strong>{{ analytique.summary.confirmed_incidents }}</strong><span>Incendies confirmés</span></div>
+          <div class="kpi-carte orange"><strong>{{ analytique.summary.false_alarms }}</strong><span>Fausses alertes</span></div>
+          <div class="kpi-carte vert">
+            <strong>{{ analytique.summary.avg_response_time_minutes !== null ? analytique.summary.avg_response_time_minutes + ' min' : '–' }}</strong>
+            <span>Temps moyen d'arrivée</span>
+          </div>
+          <div class="kpi-carte"><strong>{{ analytique.summary.total_registered_households }}</strong><span>Ménages enregistrés</span></div>
+          <div class="kpi-carte"><strong>{{ analytique.summary.total_active_sensors }}</strong><span>Capteurs actifs</span></div>
+        </div>
+
+        <p v-if="analytique" class="note-methodologie">{{ analytique.summary.methodology_note }}</p>
+
+        <div v-if="analytique" class="grille-analytique">
+          <div class="carte-sombre">
+            <h3>Carte des foyers (Hotspots)</h3>
+            <div id="carteHotspots" class="carte-hotspots"></div>
+          </div>
+
+          <div class="carte-sombre">
+            <h3>Causes enregistrées (Enquêtes uniquement)</h3>
+            <div v-if="analytique.by_cause.length === 0" class="meta-clair">Aucune cause enregistrée sur la période.</div>
+            <div v-for="c in analytique.by_cause" :key="c.cause" class="barre-sombre-ligne">
+              <span>{{ libelleCause(c.cause) }}</span>
+              <div class="barre-sombre-fond">
+                <div class="barre-sombre-val" :style="{ width: largeur(c.total, maxCauseAnalytique) + '%' }"></div>
+              </div>
+              <strong>{{ c.total }}</strong>
+            </div>
+
+            <h3 style="margin-top:20px;">Tendances mensuelles</h3>
+            <div v-if="analytique.trends.monthly.length === 0" class="meta-clair">Aucune donnée mensuelle.</div>
+            <div v-for="m in analytique.trends.monthly" :key="m.period" class="barre-sombre-ligne">
+              <span>{{ m.period }}</span>
+              <div class="barre-sombre-fond">
+                <div class="barre-sombre-val" :style="{ width: largeur(m.reported, maxMoisAnalytique) + '%' }"></div>
+              </div>
+              <strong>{{ m.confirmed }}/{{ m.reported }}</strong>
+            </div>
+          </div>
+        </div>
+
+        <div v-if="analytique" class="carte-sombre" style="margin-top:16px;">
+          <h3>Comparaison par quartier (avec couverture ménages & capteurs)</h3>
+          <div class="table-scroll">
+            <table class="table-cmd">
+              <thead>
+                <tr>
+                  <th>Quartier</th><th>Commune</th><th>Signalés</th><th>Confirmés</th>
+                  <th>Fausses alertes</th><th>Ménages</th><th>Capteurs</th><th>Confirmés / 10 ménages</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="n in analytique.by_neighborhood" :key="n.quartier_id">
+                  <td>{{ n.quartier }}</td><td>{{ n.commune }}</td><td>{{ n.reported }}</td>
+                  <td>{{ n.confirmed }}</td><td>{{ n.false_alarms }}</td>
+                  <td>{{ n.registered_households }}</td><td>{{ n.active_sensors }}</td>
+                  <td>{{ n.confirmed_per_10_households !== null ? n.confirmed_per_10_households : '–' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 9. ADMINISTRATION & SIMULATEUR IoT -->
+      <section v-show="vue === 'admin'" class="vue vue-commande">
+        <div class="commande-entete">
+          <h2 class="titre-vue clair">Administration & Simulateur IoT</h2>
+          <div class="filtre-pilules">
+            <button :class="{ actif: ongletAdmin === 'simulateur' }" @click="ongletAdmin = 'simulateur'">Simulateur IoT</button>
+            <button :class="{ actif: ongletAdmin === 'menages' }" @click="ongletAdmin = 'menages'">Ménages & Capteurs</button>
+            <button :class="{ actif: ongletAdmin === 'utilisateurs' }" @click="ongletAdmin = 'utilisateurs'">Utilisateurs</button>
+            <button :class="{ actif: ongletAdmin === 'services' }" @click="ongletAdmin = 'services'">Secours & SMS</button>
+          </div>
+        </div>
+
+        <!-- Simulateur IoT -->
+        <div v-show="ongletAdmin === 'simulateur'" class="grille-admin-2">
+          <div class="carte-sombre">
+            <h3>Scénarios IoT rapides</h3>
+            <label>Capteur cible</label>
+            <select v-model="simForm.device_id">
+              <option v-for="s in adminSensors" :key="s.id" :value="s.device_id">
+                {{ s.device_id }} · {{ s.quartier }} ({{ s.status }})
+              </option>
+            </select>
+            <label>Lectures consécutives</label>
+            <select v-model.number="simForm.steps">
+              <option :value="1">1 lecture (détection risque)</option>
+              <option :value="2">2 lectures consécutives (alerte critique confirmée)</option>
+            </select>
+            <div class="sim-boutons">
+              <button class="btn-cmd vert" @click="simulerCapteur(simForm.device_id, 'NORMAL', 1)">Scénario NORMAL</button>
+              <button class="btn-cmd orange" @click="simulerCapteur(simForm.device_id, 'WARNING', 1)">Scénario WARNING</button>
+              <button class="btn-cmd rouge" @click="simulerCapteur(simForm.device_id, 'DANGER', simForm.steps)">Scénario DANGER</button>
+            </div>
+          </div>
+
+          <div class="carte-sombre">
+            <h3>Envoi manuel vers POST /api/sensors/readings</h3>
+            <div class="form-grille-3">
+              <div><label>Température (°C)</label><input type="number" v-model.number="simCustom.temperature"></div>
+              <div><label>Fumée (ppm)</label><input type="number" v-model.number="simCustom.smoke_level"></div>
+              <div><label>Gaz (ppm)</label><input type="number" v-model.number="simCustom.gas_level"></div>
+            </div>
+            <button class="btn-cmd rouge" style="margin-top:12px;" @click="envoyerMesureManuelle">Envoyer la mesure</button>
+            <pre v-if="simResultat" class="sim-log">{{ JSON.stringify(simResultat, null, 2) }}</pre>
+          </div>
+        </div>
+
+        <!-- Ménages & Capteurs -->
+        <div v-show="ongletAdmin === 'menages'" class="grille-admin-2">
+          <div class="carte-sombre">
+            <h3>Enregistrer un ménage</h3>
+            <label>Code ménage</label><input v-model="nouveauMenage.code" placeholder="EX: HH-ND-002">
+            <label>Quartier</label>
+            <select v-model.number="nouveauMenage.quartier_id">
+              <option v-for="q in quartiers" :key="q.id" :value="q.id">{{ q.nom }} ({{ q.commune }})</option>
+            </select>
+            <label>Adresse</label><input v-model="nouveauMenage.address_label" placeholder="Avenue, repère...">
+            <label>Téléphone contact</label><input v-model="nouveauMenage.contact_phone" placeholder="DEMO-...">
+            <button class="btn-cmd vert" style="margin-top:12px;" @click="creerMenageAdmin">Créer le ménage</button>
+          </div>
+
+          <div class="carte-sombre">
+            <h3>Enregistrer un capteur IoT</h3>
+            <label>Device ID</label><input v-model="nouveauCapteur.device_id" placeholder="EX: SENSOR-003">
+            <label>Ménage</label>
+            <select v-model.number="nouveauCapteur.household_id">
+              <option v-for="h in adminHouseholds" :key="h.id" :value="h.id">{{ h.code }} · {{ h.quartier }}</option>
+            </select>
+            <div class="form-grille-3">
+              <div><label>Seuil Temp</label><input type="number" v-model.number="nouveauCapteur.temp_threshold"></div>
+              <div><label>Seuil Fumée</label><input type="number" v-model.number="nouveauCapteur.smoke_threshold"></div>
+              <div><label>Consécutives</label><input type="number" v-model.number="nouveauCapteur.consecutive_required"></div>
+            </div>
+            <button class="btn-cmd vert" style="margin-top:12px;" @click="creerCapteurAdmin">Enregistrer le capteur</button>
+          </div>
+        </div>
+
+        <!-- Utilisateurs -->
+        <div v-show="ongletAdmin === 'utilisateurs'" class="carte-sombre">
+          <h3>Utilisateurs ({{ adminUsers.length }})</h3>
+          <div class="form-grille-4">
+            <input v-model="nouvelUtilisateur.full_name" placeholder="Nom complet">
+            <input v-model="nouvelUtilisateur.email" placeholder="Email">
+            <select v-model="nouvelUtilisateur.role">
+              <option value="citizen">Citoyen</option>
+              <option value="household_head">Chef de ménage</option>
+              <option value="neighborhood_chief">Chef de quartier</option>
+              <option value="firefighter">Pompier</option>
+              <option value="admin">Administrateur</option>
+            </select>
+            <select v-model.number="nouvelUtilisateur.quartier_id">
+              <option :value="null">Quartier (optionnel sauf chef)</option>
+              <option v-for="q in quartiers" :key="q.id" :value="q.id">{{ q.nom }}</option>
+            </select>
+          </div>
+          <div style="display:flex; gap:10px; margin-top:10px;">
+            <input type="password" v-model="nouvelUtilisateur.password" placeholder="Mot de passe (min 6)">
+            <button class="btn-cmd vert" @click="creerUtilisateurAdmin">Ajouter utilisateur</button>
+          </div>
+          <div class="table-scroll" style="margin-top:14px;">
+            <table class="table-cmd">
+              <thead><tr><th>Nom</th><th>Email / Tél</th><th>Rôle</th><th>Quartier</th><th>Statut</th></tr></thead>
+              <tbody>
+                <tr v-for="u in adminUsers" :key="u.id">
+                  <td>{{ u.full_name }}</td><td>{{ u.email || u.phone }}</td>
+                  <td>{{ t('role_' + u.role) }}</td><td>{{ u.quartier || '–' }}</td>
+                  <td>
+                    <button class="btn-mini" @click="basculerActifUser(u)">
+                      {{ u.is_active ? 'Actif' : 'Inactif' }}
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Secours & Journal SMS -->
+        <div v-show="ongletAdmin === 'services'" class="grille-admin-2">
+          <div class="carte-sombre">
+            <h3>Numéros des services d'urgence</h3>
+            <div v-for="s in adminServices" :key="s.id" class="ligne-service">
+              <input v-model="s.name">
+              <input v-model="s.phone">
+              <button class="btn-mini vert" @click="majServiceAdmin(s)">Enregistrer</button>
+            </div>
+          </div>
+
+          <div class="carte-sombre">
+            <h3>Journal des notifications & SMS simulés ({{ adminNotifs.length }})</h3>
+            <div class="notif-audit-liste">
+              <div v-for="n in adminNotifs.slice(0, 20)" :key="n.id" class="notif-audit-item">
+                <strong>[{{ n.channel }}] {{ n.recipient_role }}</strong> · {{ n.delivery_status }}
+                <div>{{ n.title }}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Bouton Signaler citoyen -->
+      <button v-show="!detail && (vue === 'carte' || vue === 'alertes')" class="fab" @click="ouvertSignaler = true">
+        <svg class="ico"><use href="#i-plus"/></svg> {{ t('signaler') }}
+      </button>
+
+      <!-- Page détail d'une alerte -->
+      <transition name="panneau">
+        <section v-if="detail" class="detail">
+          <div class="detail-barre">
+            <button class="icone-btn" :aria-label="t('retour')" @click="fermerDetail">
+              <svg class="ico"><use href="#i-back"/></svg>
+            </button>
+            <strong>{{ t('detail_titre') }}</strong>
+          </div>
+
+          <div class="detail-corps">
+            <h2 class="detail-titre">{{ detail.quartier }} <span>({{ detail.commune }})</span></h2>
+            <p class="detail-sous">{{ t('signale') }} {{ ilYA(detail.debut) }}</p>
+
+            <div class="etiquettes-ligne">
+              <span class="badge" :class="detail.statut">{{ texteStatut(detail) }}</span>
+              <span class="tag" :class="detail.gravite">{{ t('gravite_' + detail.gravite) }}</span>
+              <span v-if="detail.source" class="badge source">{{ t('src_' + detail.source) }}</span>
+            </div>
+
+            <div v-if="detail.statut !== 'eteint'">
+              <div class="progres"><div class="progres-barre" :style="{ width: pourcentage(detail) + '%' }"></div></div>
+              <div class="alerte-meta">
+                {{ t('confirmations') }} : {{ detail.confirmations }}/{{ detail.confirmations_requises }}
+                <span v-if="detail.mienne"> · {{ t('ton_alerte') }}</span>
+              </div>
+
+              <div class="boutons">
+                <button v-if="!detail.mienne" class="btn btn-principal" :disabled="detail.deja_confirme"
+                        @click="confirmer(detail.id)">
+                  {{ detail.deja_confirme ? t('confirme_ok') : t('confirmer') }}
+                </button>
+                <button class="btn btn-contour" :disabled="detail.deja_eteint" @click="eteindre(detail)">
+                  {{ texteEteint(detail) }}
+                </button>
+              </div>
+            </div>
+            <p v-else class="alerte-meta">{{ t('clos') }}</p>
+
+            <button class="btn btn-lien" @click="voirSurCarte(detail)">
+              <svg class="ico petit"><use href="#i-map"/></svg> {{ t('voir_sur_carte') }}
+            </button>
+
+            <h3 class="titre-direct"><i></i>{{ t('le_direct') }}</h3>
+            <div class="fil">
+              <div v-for="(e, i) in evenementsTries" :key="i" class="fil-item" :style="{ '--i': i }">
+                <div class="fil-heure">{{ ilYA(e.date) }}</div>
+                <div class="fil-carte" :class="e.type">
+                  {{ texteEvenement(e) }}
+                  <div v-if="e.description" class="fil-desc">{{ e.description }}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </transition>
+    </div>
+
+    <!-- Barre de navigation adaptative par rôle -->
+    <nav class="onglets">
+      <button v-for="tab in ongletsVisibles" :key="tab.id" class="onglet"
+              :class="{ actif: vue === tab.id }" @click="changerVue(tab.id)">
+        <span class="onglet-icone">
+          <svg class="ico"><use :href="'#' + tab.icone"/></svg>
+          <b v-if="tab.badge > 0" class="pastille-nombre">{{ tab.badge }}</b>
+        </span>
+        <span>{{ tab.label }}</span>
+      </button>
+    </nav>
+
+    <!-- Formulaire de signalement citoyen -->
+    <transition name="feuille">
+      <div v-if="ouvertSignaler" class="voile" @click.self="ouvertSignaler = false">
+        <div class="feuille" role="dialog" aria-modal="true">
+          <div class="feuille-entete">
+            <h2>{{ t('form_titre') }}</h2>
+            <button class="icone-btn sombre" :aria-label="t('fermer')" @click="ouvertSignaler = false">
+              <svg class="ico"><use href="#i-close"/></svg>
+            </button>
+          </div>
+          <p class="aide">{{ t('form_aide') }}</p>
+
+          <label for="quartier">{{ t('champ_quartier') }}</label>
+          <select id="quartier" v-model="quartierId">
+            <option value="">{{ t('choisir_quartier') }}</option>
+            <optgroup v-for="c in communes" :key="c.nom" :label="c.nom">
+              <option v-for="q in c.quartiers" :key="q.id" :value="q.id">{{ q.nom }}</option>
+            </optgroup>
+          </select>
+
+          <label>{{ t('champ_gravite') }}</label>
+          <div class="puces">
+            <button type="button" v-for="g in gravites" :key="g" class="puce" :class="[g, { actif: gravite === g }]"
+                    @click="gravite = g">
+              <i></i>{{ t('gravite_' + g) }}
+            </button>
+          </div>
+
+          <label for="description">{{ t('champ_precisions') }}</label>
+          <input id="description" v-model="description" maxlength="300" :placeholder="t('placeholder_precisions')">
+
+          <button class="btn btn-principal btn-large" :disabled="envoi" @click="signaler">
+            <span v-if="envoi" class="spinner"></span>
+            {{ envoi ? t('envoi') : t('envoyer') }}
+          </button>
+        </div>
+      </div>
+    </transition>
+
+    <!-- Modale Authentification & Accès Démo Hackathon -->
+    <div v-if="ouvertAuth" class="voile centre" @click.self="ouvertAuth = false">
+      <div class="modale-carte" role="dialog" aria-modal="true">
+        <div class="feuille-entete">
+          <h2>{{ utilisateur ? utilisateur.full_name : t('connexion') }}</h2>
+          <button class="icone-btn sombre" :aria-label="t('fermer')" @click="ouvertAuth = false">
+            <svg class="ico"><use href="#i-close"/></svg>
+          </button>
+        </div>
+
+        <div v-if="utilisateur" class="profil-box">
+          <p><strong>Rôle :</strong> {{ t('role_' + utilisateur.role) }}</p>
+          <p v-if="utilisateur.quartier"><strong>Quartier :</strong> {{ utilisateur.quartier }} ({{ utilisateur.commune }})</p>
+          <p><strong>Identifiant :</strong> {{ utilisateur.email || utilisateur.phone }}</p>
+          <button class="btn btn-contour btn-large" @click="seDeconnecter">{{ t('deconnexion') }}</button>
+        </div>
+
+        <div v-else>
+          <div class="filtre-pilules" style="margin:10px 0;">
+            <button :class="{ actif: modeAuth === 'login' }" @click="modeAuth = 'login'">{{ t('connexion') }}</button>
+            <button :class="{ actif: modeAuth === 'register' }" @click="modeAuth = 'register'">{{ t('inscription') }}</button>
+          </div>
+
+          <div v-if="modeAuth === 'login'">
+            <label>Email ou Téléphone</label>
+            <input v-model="authForm.identifier" placeholder="email@exemple.com">
+            <label>Mot de passe</label>
+            <input type="password" v-model="authForm.password" @keyup.enter="seConnecter">
+            <button class="btn btn-principal btn-large" @click="seConnecter">{{ t('connexion') }}</button>
+
+            <div class="demo-acces">
+              <small>Accès Démo Hackathon (1 clic) :</small>
+              <div class="demo-boutons">
+                <button @click="connexionDemo('pompier@kivu-demo.local')">Pompiers</button>
+                <button @click="connexionDemo('chef.ndendere@kivu-demo.local')">Chef Ndendere</button>
+                <button @click="connexionDemo('menage.ndendere@kivu-demo.local')">Chef Ménage</button>
+                <button @click="connexionDemo('admin@kivu-demo.local')">Administrateur</button>
+                <button @click="connexionDemo('citoyen@kivu-demo.local')">Citoyen</button>
+              </div>
+            </div>
+          </div>
+
+          <div v-else>
+            <label>Nom complet</label><input v-model="regForm.full_name">
+            <label>Email</label><input v-model="regForm.email">
+            <label>Téléphone</label><input v-model="regForm.phone">
+            <label>Mot de passe (min 6)</label><input type="password" v-model="regForm.password">
+            <button class="btn btn-principal btn-large" @click="sinscrire">{{ t('inscription') }}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modale Résolution & Enquête Pompiers -->
+    <div v-if="ivAResoudre" class="voile centre" @click.self="ivAResoudre = null">
+      <div class="modale-carte" role="dialog" aria-modal="true">
+        <div class="feuille-entete">
+          <h2>Clôturer l'intervention #{{ ivAResoudre.id }}</h2>
+          <button class="icone-btn sombre" @click="ivAResoudre = null"><svg class="ico"><use href="#i-close"/></svg></button>
+        </div>
+        <label>Cause identifiée (enquête terrain)</label>
+        <select v-model="resForm.cause_category">
+          <option value="unknown_under_investigation">En cours d'investigation</option>
+          <option value="electrical_fault">Court-circuit / Défaut électrique</option>
+          <option value="cooking_gas_charcoal">Gaz de cuisson / Brasero (Mbabula)</option>
+          <option value="candle_open_flame">Bougie / Flamme nue</option>
+          <option value="flammable_storage">Stockage de matières inflammables</option>
+          <option value="arson_suspected">Suspicion d'incendie volontaire</option>
+          <option value="other">Autre cause</option>
+        </select>
+        <label>Rapport d'intervention</label>
+        <input v-model="resForm.report" placeholder="Actions menées, état du feu...">
+        <label>Bilan des dégâts</label>
+        <input v-model="resForm.damage_summary" placeholder="Description des dégâts matériels...">
+        <label>Victimes signalées</label>
+        <input type="number" min="0" v-model.number="resForm.casualties_reported">
+        <button class="btn btn-principal btn-large" @click="confirmerResolution">Confirmer l'extinction officielle</button>
+      </div>
+    </div>
+
+    <!-- Tiroir Notifications -->
+    <div v-if="ouvertNotifs" class="voile centre" @click.self="ouvertNotifs = false">
+      <div class="modale-carte" role="dialog" aria-modal="true">
+        <div class="feuille-entete">
+          <h2>{{ t('notifications_titre') }}</h2>
+          <button class="icone-btn sombre" @click="ouvertNotifs = false"><svg class="ico"><use href="#i-close"/></svg></button>
+        </div>
+        <button v-if="notifications.length" class="btn-mini" style="margin:8px 0;" @click="toutMarquerLu">
+          {{ t('tout_marquer_lu') }}
+        </button>
+        <div v-if="notifications.length === 0" class="vide"><p>{{ t('aucune_notif') }}</p></div>
+        <div class="notif-liste">
+          <div v-for="n in notifications" :key="n.id" class="notif-item" :class="{ nonlu: !n.read_at }"
+               @click="marquerNotifLue(n)">
+            <div class="ligne-espace">
+              <strong>{{ n.title }}</strong>
+              <small>{{ n.channel === 'sms_sim' ? 'SMS' : 'App' }}</small>
+            </div>
+            <p>{{ n.message }}</p>
+            <small class="meta-gris">{{ ilYA(n.created_at) }}</small>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" :class="[typeMessage, { visible: message }]">{{ message }}</div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
+  <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"></script>
+  <script src="i18n.js?v=5"></script>
+  <script src="api.js?v=5"></script>
+  <script src="app.js?v=5"></script>
+</body>
+</html>
